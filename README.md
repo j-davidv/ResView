@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="\assets\resview-readme-header.png" alt="ResView: official PRC exam results and updates" width="900">
+  <img src="app/assets/resview-readme-header.png" alt="ResView: official PRC exam results and updates" width="900">
 </h1>
 
 ResView helps Philippine board exam takers follow official Professional Regulation Commission (PRC) result announcements, passer lists, exam updates, and alerts.
@@ -167,6 +167,7 @@ worker/          PRC source monitoring and notification service
 - PRC target dates can change. A target date does not confirm that results have been published.
 - A text match in a passer list does not confirm a person's identity. A missing match does not mean the person failed.
 - Updates depend on the verified PRC sources available to the catalog. The archive begins on January 1, 2026.
+- Phone notifications require Android Firebase configuration and a deployed notification sender. Building the app alone does not enable delivery.
 - Refreshing results and opening source documents require internet access. Cached information may be out of date if a refresh fails.
 
 ## Developer notes
