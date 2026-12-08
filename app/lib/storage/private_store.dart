@@ -16,6 +16,10 @@ class PrivateStore {
       _storage.write(key: 'introSeen', value: 'true');
   Future<void> resetIntroSeen() => _storage.delete(key: 'introSeen');
 
+  Future<String?> readThemeMode() => _storage.read(key: 'themeMode');
+  Future<void> saveThemeMode(String mode) =>
+      _storage.write(key: 'themeMode', value: mode);
+
   Future<void> deleteName() => _storage.delete(key: 'name');
   Future<ExamSelection?> readSelection() async {
     final value = await _storage.read(key: 'selection');

@@ -2,6 +2,7 @@
 <resources>
     <style name="LaunchTheme" parent="LaunchTheme.Base">
         <item name="android:windowSplashScreenBackground">@color/resview_launch_canvas</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/resview_splash</item>
+        <!-- An explicit transparent drawable prevents the launcher icon fallback. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
 </resources>

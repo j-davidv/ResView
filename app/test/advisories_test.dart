@@ -118,7 +118,9 @@ void main() {
     expect(find.text('Earlier PRC announcement'), findsNothing);
     expect(find.text('PRC announcement'), findsNothing);
     repo.read = (_) async => throw StateError('offline');
-    await tester.tap(find.byTooltip('Refresh available metadata'));
+    final refresh = find.byTooltip('Refresh available metadata');
+    await tester.ensureVisible(refresh);
+    await tester.tap(refresh);
     await tester.pumpAndSettle();
     expect(find.text('Exam updates may be outdated'), findsOneWidget);
     expect(find.textContaining('Last successful check'), findsOneWidget);

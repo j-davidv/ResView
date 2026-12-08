@@ -4,7 +4,12 @@ import 'package:app/main.dart';
 import 'package:app/domain/models.dart';
 import 'package:app/storage/private_store.dart';
 import 'package:app/ui/design.dart';
+import 'package:app/ui/kiko.dart';
+import 'package:app/ui/kiko_section_header.dart';
+import 'package:app/ui/exam_selection.dart';
+import 'package:app/ui/motion.dart';
 import 'package:app/ui/results.dart';
+import 'package:app/ui/selection_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -27,7 +32,6 @@ void main() {
       ..addFont(Future.value(ByteData.sublistView(await font.readAsBytes())));
     await loader.load();
     for (final path in [
-      'assets/branding/resview-rv-clean.svg',
       for (final glyph in DesignGlyph.values) 'assets/icons/${glyph.asset}.svg',
     ]) {
       await SvgAssetLoader(path).loadBytes(null);
@@ -48,11 +52,26 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   }
 
   Future<void> settle(WidgetTester tester) async {
     await tester.runAsync(() async {
+      if (find.byType(KikoMascot).evaluate().isNotEmpty) {
+        await precacheImage(
+          const AssetImage('assets/mascot/kiko.png'),
+          tester.element(find.byType(KikoMascot)),
+        );
+      }
       await tester.pumpAndSettle();
+      if (find.text('Opening ResView…').evaluate().isNotEmpty) {
+        await tester.pump(const Duration(milliseconds: 1600));
+      }
+      await tester.pumpAndSettle();
+      for (final element in find.byType(KikoSectionHeader).evaluate()) {
+        final header = element.widget as KikoSectionHeader;
+        await precacheImage(AssetImage(header.section.artwork), element);
+      }
       await tester.pumpAndSettle();
     });
   }
@@ -61,6 +80,163 @@ void main() {
     await tester.ensureVisible(finder);
     await tester.tap(finder);
     await settle(tester);
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('liquid exam and sitting dropdowns in ${brightness.name}', (
+      tester,
+    ) async {
+      configure(tester, const Size(390, 844), brightness, 1);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: appTheme(brightness),
+          home: Scaffold(
+            appBar: AppBar(title: const Text('Exam selection')),
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: ExamSelectionScreen(
+                repository: TestRepository(PublicationState.notReleased),
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await tap(tester, find.text('Choose exam'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/liquid-exam-${brightness.name}.png'),
+      );
+      await tap(tester, find.textContaining('TEST ONLY — Long'));
+      await tap(tester, find.text('Choose sitting'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/liquid-sitting-${brightness.name}.png'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+    for (final released in [false, true]) {
+      testWidgets(
+        'Kiko selection feedback released $released in ${brightness.name}',
+        (tester) async {
+          configure(tester, const Size(390, 844), brightness, 1);
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              FakeAccessibilityFeatures(disableAnimations: true);
+          final sources = SelectionResultSources.from(null, [
+            if (released)
+              Publication(
+                id: 'TEST ONLY',
+                title: 'TEST ONLY official result',
+                url: Uri.parse('https://www.prc.gov.ph/article/test-only'),
+                publishedAtUtc: DateTime.utc(2026, 12, 1),
+                documents: {
+                  Uri.parse('https://drive.google.com/file/d/TESTONLY123/view'):
+                      'Successful-examinee list',
+                },
+              ),
+          ]);
+          await tester.pumpWidget(
+            MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: appTheme(brightness),
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: FilledButton(
+                      onPressed: () =>
+                          showSelectionResultFeedback(context, sources),
+                      child: const Text('Check selection'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tap(tester, find.text('Check selection'));
+          await tester.runAsync(() async {
+            for (final name in ['kiko.png', 'kiko-motion.png']) {
+              await precacheImage(
+                AssetImage('assets/mascot/$name'),
+                tester.element(find.byType(AlertDialog)),
+              );
+            }
+          });
+          await settle(tester);
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile(
+              'goldens/kiko-selection-${released ? 'released' : 'waiting'}-${brightness.name}.png',
+            ),
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('crying Kiko offline catalog in ${brightness.name}', (
+      tester,
+    ) async {
+      configure(tester, const Size(390, 844), brightness, 1);
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: appTheme(brightness),
+          home: Scaffold(
+            appBar: AppBar(title: const Text('Exam selection')),
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: ExamSelectionScreen(
+                repository: TestRepository(PublicationState.notReleased),
+                internetCheck: () async => false,
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => precacheImage(
+          const AssetImage('assets/mascot/kiko-crying.png'),
+          tester.element(find.byType(ExamSelectionScreen)),
+        ),
+      );
+      await settle(tester);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/kiko-offline-${brightness.name}.png'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+    testWidgets('Kiko applause success in ${brightness.name}', (tester) async {
+      configure(tester, const Size(390, 844), brightness, 1);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: appTheme(brightness),
+          home: const Scaffold(body: KikoCelebration(results: false)),
+        ),
+      );
+      await tester.runAsync(
+        () => precacheImage(
+          const AssetImage('assets/mascot/kiko-motion.png'),
+          tester.element(find.byType(KikoCelebration)),
+        ),
+      );
+      await settle(tester);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/kiko-applause-${brightness.name}.png'),
+      );
+      expect(tester.takeException(), isNull);
+    });
   }
 
   for (final brightness in Brightness.values) {
@@ -116,6 +292,8 @@ void main() {
           'Updates disabled exam flow at ${size.width} dp, ${brightness.name}, ${scale}x',
           (tester) async {
             configure(tester, size, brightness, scale);
+            tester.platformDispatcher.accessibilityFeaturesTestValue =
+                const FakeAccessibilityFeatures(disableAnimations: true);
             FlutterSecureStorage.setMockInitialValues({});
             final repository = TestRepository(
               PublicationState.checkingAvailable,
@@ -133,7 +311,9 @@ void main() {
               matchesGoldenFile('goldens/$name-${brightness.name}.png'),
             );
             if (phone && scale == 1) await capture('welcome');
-            await tap(tester, find.text('Skip introduction'));
+            await tap(tester, find.text('Get started'));
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+            await settle(tester);
             expect(find.text('Updates'), findsNothing);
             expect(
               find.byType(NavigationRail),
@@ -147,6 +327,8 @@ void main() {
             await tap(tester, find.text('Choose sitting'));
             await tap(tester, find.textContaining('Overseas'));
             await tap(tester, find.text('View results'));
+            await tester.binding.handlePopRoute();
+            await settle(tester);
             expect(find.text('Results released'), findsOneWidget);
             expect(find.text('PRC announcement'), findsOneWidget);
             expect(find.text('TEST ONLY official result'), findsOneWidget);

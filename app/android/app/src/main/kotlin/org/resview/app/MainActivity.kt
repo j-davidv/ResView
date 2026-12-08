@@ -12,9 +12,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 
 class MainActivity : FlutterActivity() {
+    private var openedFromHistory = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        openedFromHistory = savedInstanceState != null ||
+            ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel("resview_alerts", "Exam alerts", NotificationManager.IMPORTANCE_HIGH)
@@ -25,6 +31,18 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         val messenger = engine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "org.resview/launch").setMethodCallHandler { call, result ->
+            if (call.method == "wasOpenedFromHistory") result.success(openedFromHistory)
+            else result.notImplemented()
+        }
+        MethodChannel(messenger, "org.resview/connectivity").setMethodCallHandler { call, result ->
+            if (call.method == "hasInternetAccess") {
+                val connectivity = getSystemService(ConnectivityManager::class.java)
+                val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+                result.success(capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+            } else result.notImplemented()
+        }
         engine.platformViewsController.registry.registerViewFactory("org.resview/source_view", SourceViewFactory(messenger))
         MethodChannel(messenger, "org.resview/private", io.flutter.plugin.common.StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue()).setMethodCallHandler { call, result ->
             try {

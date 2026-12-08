@@ -9,6 +9,7 @@ import '../domain/models.dart';
 import '../storage/bookmark_library.dart';
 import '../storage/history_library.dart';
 import 'design.dart';
+import 'motion.dart';
 import 'shared.dart';
 
 class UpdatesScreen extends StatefulWidget {
@@ -102,9 +103,7 @@ class _UpdatesState extends State<UpdatesScreen> {
   Widget build(BuildContext context) {
     final feed = _feed;
     if (feed == null && _loading) {
-      return const LinearProgressIndicator(
-        semanticsLabel: 'Checking exam updates',
-      );
+      return const KikoProgressBar(label: 'Checking exam updates');
     }
     final retry = OutlinedButton(
       onPressed: _loading ? null : _load,
@@ -139,10 +138,7 @@ class _UpdatesState extends State<UpdatesScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_loading)
-          const LinearProgressIndicator(
-            semanticsLabel: 'Refreshing exam updates',
-          ),
+        if (_loading) const KikoProgressBar(label: 'Refreshing exam updates'),
         if (stale)
           Notice(
             'Exam updates may be outdated',

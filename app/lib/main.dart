@@ -10,9 +10,13 @@ import 'alerts/alert_inbox.dart';
 import 'alerts/exam_alert.dart';
 import 'alerts/phone_alerts.dart';
 import 'ui/alerts.dart';
+import 'ui/appearance.dart';
+import 'ui/motion.dart';
 import 'data/exam_repository.dart';
+import 'data/app_launch_origin.dart';
 import 'data/firestore_repository.dart';
 import 'domain/models.dart';
+import 'domain/history.dart';
 import 'storage/private_store.dart';
 import 'storage/list_store.dart';
 import 'storage/bookmark_library.dart';
@@ -21,8 +25,11 @@ import 'ui/design.dart';
 import 'ui/bookmarks.dart';
 import 'ui/exam_selection.dart';
 import 'ui/history.dart';
+import 'ui/kiko_dialog.dart';
+import 'ui/kiko_section_header.dart';
 import 'ui/launch.dart';
 import 'ui/results.dart';
+import 'ui/selection_feedback.dart';
 import 'ui/settings.dart';
 import 'ui/shared.dart';
 import 'ui/shell.dart';
@@ -51,13 +58,16 @@ Future<void> main() async {
   } catch (_) {
     // Public browsing and local alerts remain available without phone setup.
   }
-  runApp(const ExamApp());
+  final openedFromHistory = await AppLaunchOrigin.wasOpenedFromHistory();
+  runApp(ExamApp(openedFromHistory: openedFromHistory));
 }
 
 class ExamApp extends StatelessWidget {
   const ExamApp({
     this.repository,
     this.listStore,
+    this.phoneAlerts,
+    this.openedFromHistory = false,
     this.advisoryPilot = const bool.fromEnvironment(
       'RESVIEW_EXAM_UPDATES',
       defaultValue: true,
@@ -67,15 +77,14 @@ class ExamApp extends StatelessWidget {
   final bool advisoryPilot;
   final ExamRepository? repository;
   final ListStore? listStore;
+  final PhoneAlerts? phoneAlerts;
+  final bool openedFromHistory;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'ResView',
-    debugShowCheckedModeBanner: false,
-    theme: appTheme(Brightness.light),
-    darkTheme: appTheme(Brightness.dark),
-    themeMode: ThemeMode.system,
+  Widget build(BuildContext context) => AppAppearance(
     home: _ExamHome(
       lists: listStore,
+      alerts: phoneAlerts,
+      openedFromHistory: openedFromHistory,
       advisoryPilot: advisoryPilot,
       repository: repository ?? FirestoreExamRepository.fromEnvironment(),
     ),
@@ -87,22 +96,27 @@ class _ExamHome extends StatefulWidget {
     required this.repository,
     required this.advisoryPilot,
     this.lists,
+    this.alerts,
+    required this.openedFromHistory,
   });
   final bool advisoryPilot;
   final ExamRepository repository;
   final ListStore? lists;
+  final PhoneAlerts? alerts;
+  final bool openedFromHistory;
   @override
   State<_ExamHome> createState() => _ExamHomeState();
 }
 
 class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
   final _store = PrivateStore();
+  final _pushAlertsTile = GlobalKey();
   late final _bookmarks = BookmarkLibrary(_store);
   late final _history = HistoryLibrary(_store);
   late final _lists = widget.lists ?? ListStore();
   late final _push = PushPreferences(store: _store);
   late final _inbox = AlertInbox(_store);
-  final _phoneAlerts = PhoneAlerts();
+  late final _phoneAlerts = widget.alerts ?? PhoneAlerts();
   int _destination = 0, _generation = 0;
   int _previousDestination = 0;
   int _advisoryRevision = 0;
@@ -121,10 +135,84 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
   String? _localError;
   bool _readingLaunch = true, _showLaunchProgress = false;
   bool _showWelcome = false, _savingIntro = false, _launchReadFailed = false;
+  bool _introSeen = false;
   bool _restoringSelection = false, _restoringPush = true;
   ExamSelection? _selectionToRetry;
   String? _introError;
   Timer? _launchProgress;
+  Timer? _welcomeTimer;
+  AppActions? _actions;
+  bool _drainScheduled = false, _celebratingResult = false;
+  String? _celebratingId;
+  int _selectingExams = 0;
+  bool get _selectingExam => _selectingExams > 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _actions = AppActionsScope.maybeOf(context);
+    _actions?.openBookmarks = _openBookmarks;
+    _actions?.routeChanged = _scheduleResultCelebration;
+  }
+
+  void _openBookmarks() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() => _destination = widget.advisoryPilot ? 2 : 1);
+  }
+
+  void _scheduleResultCelebration() {
+    if (!mounted ||
+        _drainScheduled ||
+        _celebratingResult ||
+        _selectingExam ||
+        _showWelcome ||
+        _readingLaunch ||
+        _selected == null ||
+        _actions?.atHome != true ||
+        _inbox.pendingResults(_selected!.selection).isEmpty) {
+      return;
+    }
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    _drainScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _drainScheduled = false;
+      if (mounted) unawaited(_celebrateNextResult());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _celebrateNextResult() async {
+    if (_celebratingResult ||
+        _showWelcome ||
+        _selected == null ||
+        _actions?.atHome != true) {
+      return;
+    }
+    final pending = _inbox.pendingResults(_selected!.selection);
+    if (pending.isEmpty) return;
+    final alert = pending.first;
+    _celebratingResult = true;
+    _celebratingId = alert.url.toString();
+    try {
+      final view = await showKikoCelebration(context, results: true);
+      await _inbox.acknowledgeCelebration(alert);
+      if (view == true && mounted && _selected?.selection == alert.selection) {
+        await _inbox.markRead(alert.selection, id: alert.id);
+        if (!mounted) return;
+        setState(() => _destination = 0);
+        unawaited(_refresh());
+        await openSource(context, alert.url);
+      }
+    } catch (_) {
+      // A failed local write keeps the result pending for the next visit.
+    } finally {
+      _celebratingResult = false;
+      _celebratingId = null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -143,6 +231,8 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
   }
 
   Future<void> _restoreLaunch() async {
+    _launchProgress?.cancel();
+    _welcomeTimer?.cancel();
     _launchProgress = Timer(const Duration(milliseconds: 400), () {
       if (mounted && _readingLaunch) {
         setState(() => _showLaunchProgress = true);
@@ -154,11 +244,17 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
       await _cleanupLists();
       if (!mounted) return;
       setState(() {
-        _showWelcome = !introSeen;
+        _introSeen = introSeen;
+        _showWelcome = !introSeen || !widget.openedFromHistory;
         _launchReadFailed = false;
         _readingLaunch = false;
       });
       if (selection != null) unawaited(_restoreSelection(selection));
+      if (introSeen && !widget.openedFromHistory) {
+        _welcomeTimer = Timer(const Duration(milliseconds: 1600), () {
+          if (mounted) setState(() => _showWelcome = false);
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -171,7 +267,7 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _finishIntro({required bool chooseExam}) async {
+  Future<void> _finishIntro() async {
     if (_savingIntro) return;
     setState(() {
       _savingIntro = true;
@@ -191,6 +287,7 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _savingIntro = false;
+      _introSeen = true;
       _showWelcome = false;
     });
     final selection = await _readExistingSelection();
@@ -198,7 +295,6 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
     // Completing onboarding must also retain the exact selection from an
     // earlier installation of the app.
     if (selection != null) unawaited(_restoreSelection(selection));
-    if (chooseExam) await _change();
   }
 
   Future<ExamSelection?> _readExistingSelection() async {
@@ -240,6 +336,7 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _scheduleResultCelebration();
     if (state == AppLifecycleState.resumed && _selected != null && !_loading) {
       unawaited(_refresh());
     }
@@ -248,14 +345,107 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
   Future<void> _receiveAlert(ExamAlert alert) async {
     final selection = _selected?.selection ?? await _store.readSelection();
     // A queued message for an old exam must not interrupt a new selection.
-    if (selection == alert.selection) await _inbox.receive(alert);
+    if (selection == alert.selection) {
+      await _inbox.receive(alert, celebrate: true);
+      _scheduleResultCelebration();
+    }
   }
 
   Future<void> _openAlert(ExamAlert alert) async {
     final selection = _selected?.selection ?? await _store.readSelection();
     if (!mounted || selection != alert.selection) return;
+    if (alert.kind == AlertKind.result &&
+        (_celebratingId == alert.url.toString() ||
+            _inbox.isCelebrationPending(alert))) {
+      if (!_celebratingResult) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        _scheduleResultCelebration();
+      }
+      return;
+    }
     await _inbox.markRead(alert.selection, id: alert.id);
     if (mounted) await openSource(context, alert.url);
+  }
+
+  void _openPushSettings() {
+    if (!_inSettings) {
+      setState(() {
+        _previousDestination = _destination;
+        _destination = widget.advisoryPilot ? 4 : 3;
+      });
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_inSettings) return;
+      final tile = _pushAlertsTile.currentContext;
+      if (tile == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          tile,
+          alignment: .3,
+          duration: MediaQuery.disableAnimationsOf(tile)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+        ),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _openAlertsFromBell() async {
+    if (_restoringPush) {
+      feedback(context, 'Checking alert settings…');
+      return;
+    }
+    final selection = _selected?.selection;
+    if (_push.enabled && selection != null) {
+      await _showAlerts();
+      return;
+    }
+    final hasSavedAlerts =
+        selection != null && _inbox.forSelection(selection).isNotEmpty;
+    final openSettings = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        titlePadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        title: const KikoDialogTitle('Enable push alerts'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              KikoSection.alerts.artwork,
+              width: 150,
+              height: 150,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              selection == null
+                  ? 'Choose an exam and sitting in Settings, then turn on Push alerts.'
+                  : 'Turn on Push alerts in Settings to get notifications when results and official updates arrive.',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actionsOverflowAlignment: OverflowBarAlignment.center,
+        actions: [
+          if (hasSavedAlerts)
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('View saved alerts'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Enable alerts'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (openSettings == true) _openPushSettings();
+    if (openSettings == false) await _showAlerts();
   }
 
   Future<void> _showAlerts() async {
@@ -268,6 +458,7 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
         builder: (_) => AlertsScreen(
           inbox: _inbox,
           selection: selection,
+          onRefresh: () => _refreshAlerts(selection),
           onOpen: (alert) => unawaited(_openAlert(alert)),
         ),
       ),
@@ -336,11 +527,14 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _actions?.openBookmarks = null;
+    _actions?.routeChanged = null;
     WidgetsBinding.instance.removeObserver(this);
     _phoneAlerts.dispose();
     _inbox.removeListener(_alertsChanged);
     _inbox.dispose();
     _launchProgress?.cancel();
+    _welcomeTimer?.cancel();
     _push.dispose();
     _bookmarks.dispose();
     _history.dispose();
@@ -348,41 +542,92 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
   }
 
   Future<void> _select(SelectedExam selected) async {
-    final generation = ++_generation;
-    setState(() {
-      if (_selected == null) _destination = 0;
-      _selected = selected;
-      _version = null;
-      _monitorStatus = null;
-      _hasResultsSnapshot = false;
-      _publications = [];
-      _restoringSelection = false;
-      _selectionToRetry = null;
-      _loading = true;
-      _failed = false;
-    });
+    _selectingExams++;
     try {
-      await _store.saveSelection(selected.selection);
-    } catch (_) {
-      if (mounted) {
-        feedback(
-          context,
-          'Selection could not be saved. It remains available for this session.',
-        );
+      final generation = ++_generation;
+      setState(() {
+        _destination = 0;
+        _selected = selected;
+        _version = null;
+        _monitorStatus = null;
+        _hasResultsSnapshot = false;
+        _publications = [];
+        _restoringSelection = false;
+        _selectionToRetry = null;
+        _loading = true;
+        _failed = false;
+      });
+      try {
+        await _store.saveSelection(selected.selection);
+      } catch (_) {
+        if (mounted) {
+          feedback(
+            context,
+            'Selection could not be saved. It remains available for this session.',
+          );
+        }
       }
-    }
-    if (!mounted || generation != _generation) return;
-    try {
-      await _push.updateSelection(selected.selection);
-    } catch (_) {
-      if (mounted) {
-        feedback(
-          context,
-          'Your exam was saved. Reconnect phone alerts in Settings.',
-        );
+      if (!mounted || generation != _generation) return;
+      try {
+        await _push.updateSelection(selected.selection);
+      } catch (_) {
+        if (mounted) {
+          feedback(
+            context,
+            'Your exam was saved. Reconnect phone alerts in Settings.',
+          );
+        }
       }
+      if (mounted && generation == _generation) await _refresh();
+      if (mounted &&
+          _generation == generation + 1 &&
+          _selected?.selection == selected.selection &&
+          !_failed &&
+          _hasResultsSnapshot &&
+          _destination == 0 &&
+          _actions?.atHome == true) {
+        await _selectionFeedback(selected);
+      }
+    } finally {
+      _selectingExams--;
+      _scheduleResultCelebration();
     }
-    if (mounted && generation == _generation) await _refresh();
+  }
+
+  Future<void> _selectionFeedback(SelectedExam selected) async {
+    final sources = SelectionResultSources.from(_version, _publications);
+    final choice = await showSelectionResultFeedback(context, sources);
+    if (!mounted ||
+        _selected?.selection != selected.selection ||
+        choice == null) {
+      return;
+    }
+    final uri = choice == SelectionResultAction.announcement
+        ? sources.announcement
+        : await choosePassersList(context, sources.documents);
+    if (uri == null || !mounted) return;
+    final version = sources.version;
+    final entry = HistoryEntry(
+      sourceId:
+          sources.publication?.id ??
+          (version == null
+              ? uri.toString()
+              : '${version.selection.examId}:${version.selection.sittingId}:${version.selection.categoryId}:${version.documentVersion}'),
+      kind: HistoryKind.result,
+      examId: selected.exam.id,
+      examName: selected.exam.title,
+      title: sources.publication?.title ?? 'Official result publication',
+      url: uri,
+      viewedAtUtc: DateTime.now().toUtc(),
+      publishedAtUtc: sources.publication?.publishedAtUtc,
+      sittingLabel: selected.details,
+    );
+    await openSource(
+      context,
+      uri,
+      onOpened: () =>
+          unawaited(_history.record(entry).catchError((Object _) {})),
+    );
   }
 
   Future<void> _refresh() async {
@@ -453,6 +698,27 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _refreshAlerts(ExamSelection selection) async {
+    if (!mounted || _selected?.selection != selection) return;
+    await _refresh();
+    if (!mounted || _selected?.selection != selection) return;
+    final selected = _selected!;
+    try {
+      final feed = await widget.repository.loadAdvisories(selection.examId);
+      if (!mounted || _selected?.selection != selection) return;
+      if (feed != null) {
+        await _inbox.observe(
+          selection: selection,
+          sitting: selected.sitting,
+          publications: _publications,
+          feed: feed,
+        );
+      }
+    } catch (_) {
+      // Existing alerts stay visible when one official source is unavailable.
+    }
+  }
+
   Future<void> _change() async {
     final selected = await Navigator.push<SelectedExam>(
       context,
@@ -500,6 +766,7 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
         examTitle: _selected?.exam.title,
         examDetails: _selected?.details,
         restoringPush: _restoringPush,
+        pushAlertsKey: _pushAlertsTile,
         onChange: _change,
         onLocalDeleted: () {
           setState(() {
@@ -526,9 +793,7 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
       return const Notice(
         'Loading official information',
         'Restoring your exam selection.',
-        action: LinearProgressIndicator(
-          semanticsLabel: 'Restoring your exam selection',
-        ),
+        action: KikoProgressBar(label: 'Restoring your exam selection'),
       );
     }
     if (_selected == null) return const SizedBox.shrink();
@@ -563,16 +828,56 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (_readingLaunch) return LaunchScreen(showProgress: _showLaunchProgress);
-    if (_showWelcome) {
-      return WelcomeScreen(
-        advisoryPilot: widget.advisoryPilot,
-        onChoose: () => _finishIntro(chooseExam: true),
-        onSkip: () => _finishIntro(chooseExam: false),
-        busy: _savingIntro,
-        error: _introError,
-      );
-    }
+    final showingWelcome =
+        _showWelcome || (_readingLaunch && !widget.openedFromHistory);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_readingLaunch && !showingWelcome)
+          ColoredBox(color: Theme.of(context).scaffoldBackgroundColor),
+        if (!_readingLaunch)
+          ExcludeSemantics(
+            excluding: showingWelcome,
+            child: ExcludeFocus(
+              excluding: showingWelcome,
+              child: IgnorePointer(
+                ignoring: showingWelcome,
+                child: TickerMode(
+                  enabled: !showingWelcome,
+                  child: _buildShell(context),
+                ),
+              ),
+            ),
+          ),
+        IgnorePointer(
+          ignoring: !showingWelcome,
+          child: AnimatedSwitcher(
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 400),
+            reverseDuration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            child: showingWelcome
+                ? WelcomeScreen(
+                    key: const ValueKey('welcome'),
+                    advisoryPilot: widget.advisoryPilot,
+                    onGetStarted: _finishIntro,
+                    showGetStarted: !_readingLaunch && !_introSeen,
+                    showOpening: !_readingLaunch || _showLaunchProgress,
+                    busy: _savingIntro,
+                    error: _introError,
+                  )
+                : const SizedBox.shrink(key: ValueKey('welcome-dismissed')),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildShell(BuildContext context) {
+    _scheduleResultCelebration();
     return ExamShell(
       advisoryPilot: widget.advisoryPilot,
       destination: _destination,
@@ -583,7 +888,7 @@ class _ExamHomeState extends State<_ExamHome> with WidgetsBindingObserver {
       onBack: () => setState(() => _destination = _previousDestination),
       examTitle: _selected?.exam.title,
       examDetails: _selected?.details,
-      onAlerts: _selected == null ? null : () => unawaited(_showAlerts()),
+      onAlerts: () => unawaited(_openAlertsFromBell()),
       unreadAlerts: _inbox.unread(_selected?.selection),
       restoringSelection: _restoringSelection,
       onChoose: _change,

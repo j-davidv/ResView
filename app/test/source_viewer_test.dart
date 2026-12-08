@@ -1,9 +1,78 @@
 import 'package:app/ui/source_viewer.dart';
+import 'package:app/ui/motion.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:app/main.dart';
 
 void main() {
+  testWidgets(
+    'native passers loading uses flying Kiko and stops on load or failure',
+    (tester) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      int? viewId;
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+        call,
+      ) async {
+        final args = call.arguments;
+        if (call.method == 'create') {
+          viewId = (args as Map)['id'] as int;
+          return viewId;
+        }
+        if (call.method == 'resize') {
+          return {'width': (args as Map)['width'], 'height': args['height']};
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(
+          SystemChannels.platform_views,
+          null,
+        ),
+      );
+      final uri = Uri.parse(
+        'https://drive.google.com/file/d/TESTONLY123/preview',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SourceViewer(uri: uri, openExternal: (_) async {}),
+        ),
+      );
+      await tester.pump();
+      expect(viewId, isNotNull);
+      expect(find.byType(KikoProgressBar), findsOneWidget);
+      expect(find.text('Loading list of passers…'), findsOneWidget);
+      final viewerBounds = tester.getRect(find.byType(AndroidView));
+      Future<void> event(String method) async {
+        await messenger.handlePlatformMessage(
+          'org.resview/source_view/$viewId',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(method, {'url': uri.toString()}),
+          ),
+          (_) {},
+        );
+        await tester.pump();
+      }
+
+      await event('loaded');
+      expect(find.byType(KikoProgressBar), findsNothing);
+      expect(tester.getRect(find.byType(AndroidView)), viewerBounds);
+      await event('loading');
+      expect(find.byType(KikoProgressBar), findsOneWidget);
+      await event('failed');
+      expect(find.byType(KikoProgressBar), findsNothing);
+      expect(
+        find.textContaining('The official source could not be loaded'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets(
     'PRC notice floats above the viewer and closes after three seconds',
     (tester) async {

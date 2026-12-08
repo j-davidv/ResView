@@ -11,6 +11,17 @@ class AlertInbox extends ChangeNotifier {
   final PrivateStore store;
   List<ExamAlert> _items = [];
   Map<String, dynamic> _baselines = {};
+  Set<String> _celebrated = {}, _pendingCelebrations = {};
+  String _celebrationKey(ExamAlert alert) => jsonEncode([
+    alert.selection.toJson(),
+    officialAlertUrl(alert.url.toString()).toString(),
+  ]);
+  bool isCelebrationPending(ExamAlert alert) =>
+      _pendingCelebrations.contains(_celebrationKey(alert));
+  List<ExamAlert> pendingResults(ExamSelection selection) =>
+      forSelection(selection)
+          .where((a) => a.kind == AlertKind.result && isCelebrationPending(a))
+          .toList();
   Future<void> _pending = Future.value();
   Future<void>? _loading;
   bool _disposed = false;
@@ -31,6 +42,12 @@ class AlertInbox extends ChangeNotifier {
     _baselines = data['baselines'] is Map
         ? Map<String, dynamic>.from(data['baselines'] as Map)
         : {};
+    _celebrated = (data['celebratedResults'] as List? ?? [])
+        .whereType<String>()
+        .toSet();
+    _pendingCelebrations = (data['pendingResults'] as List? ?? [])
+        .whereType<String>()
+        .toSet();
     _items = [];
     for (final item in data['items'] is List ? data['items'] as List : []) {
       try {
@@ -57,14 +74,20 @@ class AlertInbox extends ChangeNotifier {
 
   Future<void> _save(
     List<ExamAlert> items,
-    Map<String, dynamic> baselines,
-  ) async {
+    Map<String, dynamic> baselines, {
+    Set<String>? celebrated,
+    Set<String>? pendingCelebrations,
+  }) async {
     final sorted = [...items]..sort((a, b) => b.posted.compareTo(a.posted));
     final bounded = sorted.take(100).toList();
     await store.saveAlertState({
       'items': bounded.map((a) => a.toJson()).toList(),
       'baselines': baselines,
+      'celebratedResults': (celebrated ?? _celebrated).toList(),
+      'pendingResults': (pendingCelebrations ?? _pendingCelebrations).toList(),
     });
+    _celebrated = celebrated ?? _celebrated;
+    _pendingCelebrations = pendingCelebrations ?? _pendingCelebrations;
     _items = bounded;
     _baselines = baselines;
     _notify();
@@ -186,21 +209,44 @@ class AlertInbox extends ChangeNotifier {
     await _save(items, baselines);
   });
 
-  Future<void> receive(ExamAlert alert) => _serialize(() async {
-    // Push ids and feed ids use the same canonical official source to prevent
-    // a foreground push and a refresh from creating two inbox entries.
-    final source = alert.url.toString();
-    if (_items.any(
-      (item) =>
-          item.selection == alert.selection &&
-          (item.id == alert.id ||
-              (item.url.toString() == source &&
-                  item.kind != AlertKind.scheduleChange &&
-                  alert.kind != AlertKind.scheduleChange)),
-    )) {
-      return;
-    }
-    await _save([..._items, alert], _baselines);
+  Future<void> receive(ExamAlert alert, {bool celebrate = false}) =>
+      _serialize(() async {
+        // Only an actual result push queues a celebration; baseline refreshes do not.
+        final pending = {..._pendingCelebrations};
+        final key = _celebrationKey(alert);
+        if (celebrate &&
+            alert.kind == AlertKind.result &&
+            !_celebrated.contains(key)) {
+          pending.add(key);
+        }
+        final duplicate = _items.indexWhere(
+          (item) =>
+              item.selection == alert.selection &&
+              (item.id == alert.id ||
+                  (item.url == alert.url &&
+                      item.kind != AlertKind.scheduleChange &&
+                      alert.kind != AlertKind.scheduleChange)),
+        );
+        final items = [..._items];
+        if (duplicate < 0) {
+          items.add(alert);
+        } else if (celebrate &&
+            alert.kind == AlertKind.result &&
+            items[duplicate].kind != AlertKind.result) {
+          items[duplicate] = alert;
+        }
+        await _save(items, _baselines, pendingCelebrations: pending);
+      });
+
+  Future<void> acknowledgeCelebration(ExamAlert alert) => _serialize(() async {
+    final key = _celebrationKey(alert);
+    if (!_pendingCelebrations.contains(key)) return;
+    await _save(
+      _items,
+      _baselines,
+      celebrated: {..._celebrated, key},
+      pendingCelebrations: {..._pendingCelebrations}..remove(key),
+    );
   });
   Future<void> markRead(ExamSelection selection, {String? id}) => _serialize(
     () => _save([
@@ -211,7 +257,8 @@ class AlertInbox extends ChangeNotifier {
           item,
     ], _baselines),
   );
-  Future<void> clear() => _serialize(() => _save([], {}));
+  Future<void> clear() =>
+      _serialize(() => _save([], {}, celebrated: {}, pendingCelebrations: {}));
   @override
   void dispose() {
     _disposed = true;

@@ -207,7 +207,7 @@ void main() {
       expect(find.text('Choose exam'), findsOneWidget);
       await tester.tap(find.text('Choose exam'));
       await tester.pumpAndSettle();
-      final choose = find.widgetWithText(OutlinedButton, 'Choose exam');
+      final choose = find.text('Choose exam');
       await tester.ensureVisible(choose);
       await tester.tap(choose);
       await tester.pumpAndSettle();
@@ -219,6 +219,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('View results'));
       await tester.tap(find.text('View results'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('TEST ONLY official result'), findsOneWidget);
       expect(find.textContaining('Overseas'), findsWidgets);
@@ -238,6 +240,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Apply selection'));
       await tester.tap(find.text('Apply selection'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Delete local data'));
       await tester.tap(find.text('Delete local data'));

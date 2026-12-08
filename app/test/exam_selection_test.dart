@@ -125,9 +125,7 @@ void main() {
       expect(selected?.categoryId, 'secondary');
       expect(selected?.details, '${sittings.first.label}\nSecondary');
 
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, sittings.first.label),
-      );
+      await tester.tap(find.text(sittings.first.label));
       await tester.pumpAndSettle();
       await tester.tap(find.text(sittings.last.label));
       await tester.pumpAndSettle();
@@ -136,9 +134,7 @@ void main() {
       expect(selected?.categoryId, 'all');
       expect(selected?.details, sittings.last.label);
 
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, sittings.last.label),
-      );
+      await tester.tap(find.text(sittings.last.label));
       await tester.pumpAndSettle();
       await tester.tap(find.text(sittings.first.label));
       await tester.pumpAndSettle();
