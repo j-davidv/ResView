@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/resview-readme-header.png" alt="ResView: official PRC exam results and updates" width="900">
+  <img src="E:\USER\Downloads\ResView-1\app\assets\resview-readme-header.png" alt="ResView: official PRC exam results and updates" width="900">
 </h1>
 
 ResView helps Philippine board exam takers follow official Professional Regulation Commission (PRC) result announcements, passer lists, exam updates, and alerts.
