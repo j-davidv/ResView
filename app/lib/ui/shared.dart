@@ -11,6 +11,8 @@ import '../domain/models.dart';
 import '../storage/bookmark_library.dart';
 import '../storage/history_library.dart';
 import 'design.dart';
+import 'appearance.dart';
+import 'motion.dart';
 import 'source_viewer.dart';
 
 final Map<BookmarkLibrary, Set<String>> _pendingBookmarks = {};
@@ -249,7 +251,8 @@ class SourceLinks extends StatelessWidget {
     ResultVersion? version,
     String? fallbackTitle,
   }) {
-    final id = article?.id ??
+    final id =
+        article?.id ??
         (version == null
             ? uri.toString()
             : '${version.selection.examId}:${version.selection.sittingId}:${version.selection.categoryId}:${version.documentVersion}');
@@ -278,7 +281,8 @@ class SourceLinks extends StatelessWidget {
     if (historyLibrary == null || examId == null || examName == null) {
       return null;
     }
-    final sourceId = article?.id ??
+    final sourceId =
+        article?.id ??
         (version == null
             ? uri.toString()
             : '${version.selection.examId}:${version.selection.sittingId}:${version.selection.categoryId}:${version.documentVersion}');
@@ -349,10 +353,7 @@ class SourceLinks extends StatelessWidget {
                     ),
                   ),
                   if (bookmark != null)
-                    BookmarkToggleButton(
-                      library: bookmarks!,
-                      item: bookmark,
-                    ),
+                    BookmarkToggleButton(library: bookmarks!, item: bookmark),
                 ],
               ),
               const SizedBox(height: 4),
@@ -367,10 +368,7 @@ class SourceLinks extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
-                  BookmarkToggleButton(
-                    library: bookmarks!,
-                    item: bookmark,
-                  ),
+                  BookmarkToggleButton(library: bookmarks!, item: bookmark),
                 ],
               ),
               const SizedBox(height: 8),
@@ -488,9 +486,8 @@ class SourceButton extends StatelessWidget {
         context,
         uri,
         onOpened: historyLibrary != null && historyEntry != null
-            ? () => unawaited(
-                _recordOpenedSource(historyLibrary!, historyEntry!),
-              )
+            ? () =>
+                  unawaited(_recordOpenedSource(historyLibrary!, historyEntry!))
             : null,
       );
     }
@@ -538,9 +535,7 @@ class BookmarkToggleButton extends StatelessWidget {
           ? 'announcement'
           : 'result publication';
       return IconButton(
-        tooltip: saved
-            ? 'Remove $type from bookmarks'
-            : 'Bookmark $type',
+        tooltip: saved ? 'Remove $type from bookmarks' : 'Bookmark $type',
         onPressed: library.loaded && !pending
             ? () async {
                 final pendingItems = _pendingBookmarks.putIfAbsent(
@@ -552,10 +547,21 @@ class BookmarkToggleButton extends StatelessWidget {
                 try {
                   final appliedSaved = await library.toggle(item);
                   if (context.mounted) {
-                    feedback(
-                      context,
-                      appliedSaved ? 'Saved to bookmarks.' : 'Bookmark removed.',
-                    );
+                    final actions = AppActionsScope.maybeOf(context);
+                    if (appliedSaved && actions != null) {
+                      final view = await showKikoCelebration(
+                        context,
+                        results: false,
+                      );
+                      if (view == true) actions.openBookmarks?.call();
+                    } else {
+                      feedback(
+                        context,
+                        appliedSaved
+                            ? 'Saved to bookmarks.'
+                            : 'Bookmark removed.',
+                      );
+                    }
                   }
                 } catch (_) {
                   if (context.mounted) {
@@ -595,12 +601,8 @@ Future<void> openSource(
       MaterialPageRoute(
         builder: (_) => SourceViewer(
           uri: embedded,
-          openExternal: (value) => openSource(
-            context,
-            value,
-            external: true,
-            onOpened: onOpened,
-          ),
+          openExternal: (value) =>
+              openSource(context, value, external: true, onOpened: onOpened),
           onSourceLoaded: onOpened,
         ),
       ),

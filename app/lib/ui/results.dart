@@ -5,6 +5,7 @@ import '../storage/bookmark_library.dart';
 import '../storage/history_library.dart';
 import 'design.dart';
 import 'shared.dart';
+import 'motion.dart';
 
 class ResultsScreen extends StatelessWidget {
   const ResultsScreen({
@@ -75,8 +76,7 @@ class ResultsScreen extends StatelessWidget {
         message = 'The examination has ended. Check back for the official PRC release.';
       } else {
         title = 'No verified result announcement found';
-        message =
-            'No verified PRC result announcement has been found for this sitting.';
+        message = 'No verified PRC result announcement has been found for this sitting.';
         if (target != null) {
           message += ' The target date has passed; this does not confirm whether PRC has released the results.';
         }
@@ -101,9 +101,7 @@ class ResultsScreen extends StatelessWidget {
           message,
           glyph: released ? DesignGlyph.results : DesignGlyph.info,
           action: loading && !released
-              ? const LinearProgressIndicator(
-                  semanticsLabel: 'Loading official information',
-                )
+              ? const KikoProgressBar(label: 'Loading official information')
               : onRetry != null
               ? OutlinedButton(onPressed: onRetry, child: const Text('Retry'))
               : null,

@@ -64,7 +64,11 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/branding/resview-rv-clean.svg
+    - assets/mascot/kiko.png
+    - assets/mascot/kiko-motion.png
+    - assets/mascot/kiko-crying.png
+    - assets/mascot/sections/
+    - assets/motion/
     - assets/fonts/OFL.txt
     - assets/icons/
 

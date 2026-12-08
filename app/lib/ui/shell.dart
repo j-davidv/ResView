@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'design.dart';
+import 'appearance.dart';
+import 'kiko_section_header.dart';
+import 'motion.dart';
 
 class ExamShell extends StatelessWidget {
   const ExamShell({
@@ -24,20 +27,17 @@ class ExamShell extends StatelessWidget {
   });
 
   final bool advisoryPilot;
-  List<String> get _titles => [
-    'Results',
-    if (advisoryPilot) 'Updates',
-    'Bookmarks',
-    'History',
-    'Settings',
+  List<KikoSection> get _sections => [
+    KikoSection.results,
+    if (advisoryPilot) KikoSection.updates,
+    KikoSection.bookmarks,
+    KikoSection.history,
+    KikoSection.settings,
   ];
-  List<DesignGlyph> get _glyphs => [
-    DesignGlyph.results,
-    if (advisoryPilot) DesignGlyph.updates,
-    DesignGlyph.bookmark,
-    DesignGlyph.history,
-    DesignGlyph.settings,
-  ];
+  List<String> get _titles =>
+      _sections.map((section) => section.title).toList();
+  List<DesignGlyph> get _glyphs =>
+      _sections.map((section) => section.glyph).toList();
 
   final int destination;
   final ValueChanged<int> onNavigate;
@@ -62,10 +62,10 @@ class ExamShell extends StatelessWidget {
           constraints.maxHeight < 500 ||
           scaler.scale(28) > 40 ||
           MediaQuery.viewInsetsOf(context).bottom > 0;
-      final title = _titles[destination];
-      final bookmarks = destination == (advisoryPilot ? 2 : 1);
-      final inHistory = destination == (advisoryPilot ? 3 : 2);
-      final settings = destination == _titles.length - 1;
+      final section = _sections[destination];
+      final bookmarks = section == KikoSection.bookmarks;
+      final inHistory = section == KikoSection.history;
+      final settings = section == KikoSection.settings;
       final settingsAction = IconButton(
         tooltip: 'Settings',
         color: Colors.white,
@@ -100,6 +100,18 @@ class ExamShell extends StatelessWidget {
         disabledColor: headerSecondary,
         icon: const DesignIcon(DesignGlyph.refresh),
       );
+      final brandTitle = Text(
+        'ResView',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodySmall?.copyWith(color: headerSecondary),
+      );
+      final topActions = [
+        if (canRefresh) refresh,
+        if (!settings) settingsAction,
+        if (onAlerts != null) alertsAction,
+        const ThemeToggleButton(),
+      ];
       return AnnotatedRegion<SystemUiOverlayStyle>(
         value: designSystemBars(header, surface),
         child: PopScope(
@@ -110,14 +122,10 @@ class ExamShell extends StatelessWidget {
           child: Scaffold(
             appBar: compact
                 ? AppBar(
-                    title: Text(title),
+                    title: brandTitle,
                     leading: settings ? back : null,
-                    toolbarHeight: math.max(56, scaler.scale(28) + 8),
-                    actions: [
-                      if (canRefresh) refresh,
-                      if (onAlerts != null) alertsAction,
-                      if (!settings) settingsAction,
-                    ],
+                    toolbarHeight: math.max(64, scaler.scale(28) + 8),
+                    actions: topActions,
                   )
                 : null,
             body: ColoredBox(
@@ -151,76 +159,73 @@ class ExamShell extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (!compact)
-                                ColoredBox(
-                                  color: header,
-                                  child: Align(
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: maxContentWidth,
+                              ColoredBox(
+                                color: header,
+                                child: Align(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: maxContentWidth,
+                                    ),
+                                    child: Padding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        screenGutter,
+                                        compact ? 4 : 12,
+                                        screenGutter,
+                                        16,
                                       ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          screenGutter,
-                                          24,
-                                          screenGutter,
-                                          16,
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (!compact)
+                                            Row(
+                                              children: [
+                                                Expanded(child: brandTitle),
+                                                ...topActions,
+                                              ],
+                                            ),
+                                          ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minHeight: 64,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                if (settings && !compact) back,
+                                                Expanded(
+                                                  child: KikoSectionHeader(
+                                                    section,
+                                                    style: theme
+                                                        .textTheme
+                                                        .headlineMedium
+                                                        ?.copyWith(
+                                                          color: Colors.white,
+                                                        ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (settings) ...[
+                                            const SizedBox(height: 4),
                                             Text(
-                                              'ResView',
-                                              style: theme.textTheme.bodySmall
+                                              'Privacy and preferences',
+                                              style: theme.textTheme.bodyLarge
                                                   ?.copyWith(
                                                     color: headerSecondary,
                                                   ),
                                             ),
-                                            const SizedBox(height: 8),
-                                            Row(
-                                              children: [
-                                                if (settings) back,
-                                                Expanded(
-                                                  child: Semantics(
-                                                    header: true,
-                                                    child: Text(
-                                                      title,
-                                                      style: theme
-                                                          .textTheme
-                                                          .headlineMedium
-                                                          ?.copyWith(
-                                                            color: Colors.white,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                if (canRefresh) refresh,
-                                                if (onAlerts != null)
-                                                  alertsAction,
-                                                if (!settings) settingsAction,
-                                              ],
-                                            ),
-                                            if (settings) ...[
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                'Privacy and preferences',
-                                                style: theme.textTheme.bodyLarge
-                                                    ?.copyWith(
-                                                      color: headerSecondary,
-                                                    ),
-                                              ),
-                                            ] else if (showContext &&
-                                                examTitle != null) ...[
-                                              const SizedBox(height: 16),
-                                              contextCard,
-                                            ],
+                                          ] else if (!compact &&
+                                              showContext &&
+                                              examTitle != null) ...[
+                                            const SizedBox(height: 16),
+                                            contextCard,
                                           ],
-                                        ),
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ),
+                              ),
                               DesignSheet(
                                 child: Column(
                                   crossAxisAlignment:
@@ -290,33 +295,48 @@ class ExamShell extends StatelessWidget {
         )) {
       return _buildWrappingNavigation(context, available, wordWidths);
     }
-    return NavigationBar(
-      height: 80,
-      animationDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 180),
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      labelTextStyle: WidgetStateProperty.resolveWith((states) {
-        final selected = states.contains(WidgetState.selected);
-        return designType(
-          12,
-          16,
-          selected ? FontWeight.w600 : FontWeight.w500,
-        ).copyWith(color: selected ? colors.primary : colors.onSurfaceVariant);
-      }),
-      selectedIndex: destination,
-      onDestinationSelected: onNavigate,
-      destinations: [
-        for (var i = 0; i < navigationTitles.length; i++)
-          NavigationDestination(
-            icon: DesignIcon(
-              _glyphs[i] == DesignGlyph.updates
-                  ? DesignGlyph.megaphone
-                  : _glyphs[i],
+    return GooeyNavigation(
+      index: destination,
+      count: navigationTitles.length,
+      builder: (iconKeys) => NavigationBar(
+        backgroundColor: Colors.transparent,
+        indicatorColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        height: 80,
+        animationDuration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return designType(
+            12,
+            16,
+            selected ? FontWeight.w600 : FontWeight.w500,
+          ).copyWith(
+            color: selected ? colors.primary : colors.onSurfaceVariant,
+          );
+        }),
+        selectedIndex: destination,
+        onDestinationSelected: onNavigate,
+        destinations: [
+          for (var i = 0; i < navigationTitles.length; i++)
+            NavigationDestination(
+              icon: SizedBox(
+                key: iconKeys[i],
+                width: 24,
+                height: 24,
+                child: DesignIcon(
+                  _glyphs[i] == DesignGlyph.updates
+                      ? DesignGlyph.megaphone
+                      : _glyphs[i],
+                ),
+              ),
+              label: _titles[i],
             ),
-            label: _titles[i],
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -328,83 +348,86 @@ class ExamShell extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final total = wordWidths.reduce((sum, value) => sum + value);
     final fits = total <= width;
-    return Material(
-      color: colors.surface,
-      child: SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.32,
-          ),
-          child: SingleChildScrollView(
-            child: Wrap(
-              children: [
-                for (final (index, title)
-                    in _titles.take(_titles.length - 1).indexed)
-                  SizedBox(
-                    width: fits
-                        ? wordWidths[index] +
-                              (width - total) / wordWidths.length
-                        : width / 2,
-                    child: Semantics(
-                      button: true,
-                      selected: destination == index,
-                      inMutuallyExclusiveGroup: true,
-                      child: InkWell(
-                        onTap: () => onNavigate(index),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 8,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 64,
-                                height: 32,
-                                decoration: BoxDecoration(
-                                  color: destination == index
-                                      ? colors.primaryContainer
-                                      : Colors.transparent,
-                                  borderRadius: const BorderRadius.all(
-                                    Radius.circular(16),
+    return GooeyNavigation(
+      index: destination,
+      count: wordWidths.length,
+      builder: (iconKeys) => Material(
+        color: Colors.transparent,
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.32,
+            ),
+            child: SingleChildScrollView(
+              child: Wrap(
+                children: [
+                  for (final (index, title)
+                      in _titles.take(_titles.length - 1).indexed)
+                    SizedBox(
+                      width: fits
+                          ? wordWidths[index] +
+                                (width - total) / wordWidths.length
+                          : width / 2,
+                      child: Semantics(
+                        button: true,
+                        selected: destination == index,
+                        inMutuallyExclusiveGroup: true,
+                        child: InkWell(
+                          onTap: () => onNavigate(index),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 8,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  key: iconKeys[index],
+                                  width: 64,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    color: Colors.transparent,
+                                    borderRadius: const BorderRadius.all(
+                                      Radius.circular(16),
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: DesignIcon(
+                                    _glyphs[index] == DesignGlyph.updates
+                                        ? DesignGlyph.megaphone
+                                        : _glyphs[index],
+                                    color: destination == index
+                                        ? colors.primary
+                                        : colors.onSurfaceVariant,
                                   ),
                                 ),
-                                alignment: Alignment.center,
-                                child: DesignIcon(
-                                  _glyphs[index] == DesignGlyph.updates
-                                      ? DesignGlyph.megaphone
-                                      : _glyphs[index],
-                                  color: destination == index
-                                      ? colors.primary
-                                      : colors.onSurfaceVariant,
+                                const SizedBox(height: 4),
+                                Text(
+                                  title,
+                                  textAlign: TextAlign.center,
+                                  style:
+                                      designType(
+                                        12,
+                                        16,
+                                        destination == index
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                      ).copyWith(
+                                        color: destination == index
+                                            ? colors.primary
+                                            : colors.onSurfaceVariant,
+                                      ),
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                title,
-                                textAlign: TextAlign.center,
-                                style:
-                                    designType(
-                                      12,
-                                      16,
-                                      destination == index
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                    ).copyWith(
-                                      color: destination == index
-                                          ? colors.primary
-                                          : colors.onSurfaceVariant,
-                                    ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

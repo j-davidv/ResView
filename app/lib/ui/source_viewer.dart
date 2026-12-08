@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'design.dart';
+import 'motion.dart';
 
 Uri? sourceViewerUrl(Uri uri) {
   if (uri.scheme != 'https' ||
@@ -286,8 +287,6 @@ class _SourceViewerState extends State<SourceViewer> {
                       ),
                     ),
                   ),
-                if (_loading && supported && _error == null)
-                  const LinearProgressIndicator(),
                 Expanded(
                   child: Stack(
                     fit: StackFit.expand,
@@ -323,6 +322,32 @@ class _SourceViewerState extends State<SourceViewer> {
                                 ),
                               },
                             ),
+                      if (_loading && supported && _error == null)
+                        Positioned(
+                          left: screenGutter,
+                          right: screenGutter,
+                          bottom: 8,
+                          child: IgnorePointer(
+                            child: Material(
+                              color: Theme.of(context).colorScheme.surface
+                                  .withValues(alpha: .96),
+                              borderRadius: cardRadius,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  4,
+                                  12,
+                                  0,
+                                ),
+                                child: KikoProgressBar(
+                                  label: _drive
+                                      ? 'Loading list of passers'
+                                      : 'Loading official source',
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (!_drive && _noticeVisible && _error == null)
                         Positioned(
                           top: screenGutter,

@@ -57,9 +57,10 @@ void main() {
           listStore: TestListStore(),
         ),
       );
-      await tester.pumpAndSettle();
+      await waitFor(tester, find.text('Get started'));
       for (final label in [
-        'Choose my exam',
+        'Get started',
+        'Choose exam',
         'Choose exam',
         'TEST ONLY — Long accented examination title Ñ',
         'Choose sitting',
@@ -73,6 +74,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('View results'));
       await tester.tap(find.text('View results'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Results released'), findsOneWidget);
       expect(find.text('View list of passers'), findsOneWidget);

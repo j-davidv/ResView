@@ -24,8 +24,11 @@ void main() {
     );
     final settings = find.byTooltip('Settings');
     expect(settings, findsOneWidget);
-    expect(tester.getCenter(settings).dx, greaterThan(300));
-    expect(tester.getCenter(settings).dy, lessThan(160));
+    final settingsCenter = tester.getCenter(settings);
+    final bellCenter = tester.getCenter(find.byTooltip('Alerts'));
+    expect(settingsCenter.dx, greaterThan(390 / 2));
+    expect(settingsCenter.dx, lessThan(bellCenter.dx));
+    expect(settingsCenter.dy, bellCenter.dy);
     await tester.tap(find.text('Bookmarks').last);
     await tester.pumpAndSettle();
     await tester.tap(settings);
@@ -42,11 +45,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('first-use actions save completion and choose opens the picker', (
+  testWidgets('Get started saves completion and lands on Results', (
     tester,
   ) async {
     const storage = FlutterSecureStorage();
-    for (final action in ['Choose my exam', 'Skip introduction']) {
+    for (final action in ['Get started']) {
       FlutterSecureStorage.setMockInitialValues({});
       await tester.pumpWidget(
         ExamApp(
@@ -54,20 +57,17 @@ void main() {
           listStore: TestListStore(),
         ),
       );
-      await tester.pumpAndSettle();
-      expect(find.text('How ResView works'), findsOneWidget);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Say hello to Kiko'), findsOneWidget);
       expect(await storage.read(key: 'introSeen'), isNull);
       final button = find.text(action);
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(await storage.read(key: 'introSeen'), 'true');
-      expect(find.text('How ResView works'), findsNothing);
-      if (action == 'Choose my exam') {
-        expect(find.text('Exam selection'), findsOneWidget);
-        await tester.tap(find.byTooltip('Back'));
-        await tester.pumpAndSettle();
-      }
+      expect(find.text('Say hello to Kiko'), findsNothing);
+      expect(find.text('Exam selection'), findsNothing);
       expect(find.text('Choose exam'), findsOneWidget);
       expect(find.text('Updates'), findsOneWidget);
       expect(find.text('Bookmarks'), findsOneWidget);
@@ -79,7 +79,7 @@ void main() {
     }
     await tester.pumpWidget(ExamApp(listStore: TestListStore()));
     await tester.pumpAndSettle();
-    expect(find.text('How ResView works'), findsNothing);
+    expect(find.text('Say hello to Kiko'), findsNothing);
     expect(find.text('Choose exam'), findsOneWidget);
     expect(find.text('Updates'), findsOneWidget);
     expect(find.text('Bookmarks'), findsOneWidget);

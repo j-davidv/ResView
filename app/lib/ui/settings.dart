@@ -11,8 +11,10 @@ import '../storage/list_store.dart';
 import '../storage/bookmark_library.dart';
 import '../storage/history_library.dart';
 import 'design.dart';
+import 'appearance.dart';
 import 'shared.dart';
 import 'shell.dart';
+import 'motion.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -28,6 +30,7 @@ class SettingsScreen extends StatefulWidget {
     this.examTitle,
     this.examDetails,
     this.restoringPush = false,
+    this.pushAlertsKey,
     super.key,
   });
   final PrivateStore store;
@@ -39,6 +42,7 @@ class SettingsScreen extends StatefulWidget {
   final ExamSelection? selection;
   final String? examTitle, examDetails;
   final bool restoringPush;
+  final Key? pushAlertsKey;
   final VoidCallback onChange, onLocalDeleted;
   @override
   State<SettingsScreen> createState() => _SettingsState();
@@ -50,6 +54,7 @@ class _SettingsState extends State<SettingsScreen> {
   String? _error;
   Future<void> Function()? _retryAction;
   String? _retrySuccess;
+  bool _retryCelebrate = false;
   @override
   void dispose() {
     _detailRevision.dispose();
@@ -64,8 +69,9 @@ class _SettingsState extends State<SettingsScreen> {
 
   Future<void> _operation(
     Future<void> Function() action,
-    String success,
-  ) async {
+    String success, {
+    bool celebrate = false,
+  }) async {
     if (_busy || !mounted) return;
     _update(() {
       _busy = true;
@@ -74,11 +80,30 @@ class _SettingsState extends State<SettingsScreen> {
     });
     try {
       await action();
-      if (mounted) feedback(context, success);
+      if (mounted && celebrate) {
+        _update(() {});
+        await showDialog<void>(
+          context: context,
+          builder: (dialog) => KikoCelebration(
+            results: false,
+            title: 'Push alerts are on!',
+            message: 'Kiko will help you keep up with new results and official updates for your selected exam.',
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+        );
+      } else if (mounted) {
+        feedback(context, success);
+      }
     } catch (error) {
       if (mounted) {
         _retryAction = action;
         _retrySuccess = success;
+        _retryCelebrate = celebrate;
         _update(
           () => _error = error is PushFailure
               ? error.message
@@ -123,6 +148,7 @@ class _SettingsState extends State<SettingsScreen> {
           ? widget.push.enable(widget.selection!)
           : widget.push.disable(),
       enabled ? 'Push alerts turned on.' : 'Push alerts turned off.',
+      celebrate: enabled,
     );
   }
 
@@ -231,7 +257,11 @@ class _SettingsState extends State<SettingsScreen> {
             OutlinedButton(
               onPressed: _busy
                   ? null
-                  : () => _operation(_retryAction!, _retrySuccess!),
+                  : () => _operation(
+                      _retryAction!,
+                      _retrySuccess!,
+                      celebrate: _retryCelebrate,
+                    ),
               child: const Text('Retry'),
             ),
             if (_error!.startsWith('Notification permission denied'))
@@ -256,10 +286,12 @@ class _SettingsState extends State<SettingsScreen> {
         onChoose: _busy ? null : widget.onChange,
         settings: true,
       ),
+      const AppearancePreference(),
       const Heading('Alerts'),
       DesignCard(
         padding: EdgeInsets.zero,
         child: SwitchListTile(
+          key: widget.pushAlertsKey,
           secondary: const DesignIcon(DesignGlyph.pushAlerts),
           title: const Text('Push alerts'),
           subtitle: Metadata(

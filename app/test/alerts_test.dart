@@ -56,6 +56,32 @@ AdvisoryFeed feed(String title, String id) => AdvisoryFeed.fromJson({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  testWidgets('an empty alerts inbox responds to pull to refresh', (
+    tester,
+  ) async {
+    var refreshes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AlertsScreen(
+          inbox: AlertInbox(PrivateStore()),
+          selection: selection,
+          onOpen: (_) {},
+          onRefresh: () async {
+            refreshes++;
+          },
+        ),
+      ),
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, 420));
+    await tester.pumpAndSettle();
+    expect(refreshes, 1);
+    expect(
+      find.textContaining('New results, official exam updates'),
+      findsOneWidget,
+    );
+  });
+
   test(
     'baseline avoids old alerts; all three new event types survive restart',
     () async {
@@ -168,7 +194,34 @@ void main() {
       throwsFormatException,
     );
   });
-  testWidgets('refresh shows an unread alert and the bell opens its inbox', (
+
+  testWidgets('the bell is left of the theme switch and opens Push alerts', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({'introSeen': 'true'});
+    await tester.pumpWidget(
+      ExamApp(repository: AlertTestRepository(), listStore: TestListStore()),
+    );
+    await tester.pumpAndSettle();
+    final bell = find.byTooltip('Alerts');
+    final theme = find.byTooltip(RegExp(r'Switch to (dark|light) theme'));
+    expect(tester.getCenter(bell).dx, lessThan(tester.getCenter(theme).dx));
+    expect(tester.getCenter(bell).dy, tester.getCenter(theme).dy);
+    expect(
+      tester.getCenter(theme).dy,
+      tester.getCenter(find.text('ResView')).dy,
+    );
+    await tester.tap(bell);
+    await tester.pumpAndSettle();
+    expect(find.text('Enable push alerts'), findsOneWidget);
+    await tester.tap(find.text('Enable alerts'));
+    await tester.pumpAndSettle();
+    final pushAlerts = find.widgetWithText(SwitchListTile, 'Push alerts');
+    expect(pushAlerts.hitTestable(), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(pushAlerts).value, isFalse);
+  });
+
+  testWidgets('refresh shows an unread alert and the bell opens saved alerts', (
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({
@@ -188,6 +241,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('New exam alerts'), findsOneWidget);
     await tester.tap(find.byTooltip('Alerts (1 unread)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enable push alerts'), findsOneWidget);
+    await tester.tap(find.text('View saved alerts'));
     await tester.pumpAndSettle();
     expect(find.text('Alerts'), findsOneWidget);
     expect(find.text('TEST ONLY result new-result'), findsOneWidget);

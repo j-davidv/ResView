@@ -25,3 +25,16 @@ Runtime data comes only from live repositories. Unavailable services show honest
 ## Release APK
 
 Run `flutter build apk --release` with the Android Firebase client configuration above and the private `android/key.properties` signing setup. Release builds require both files so a missing notification configuration cannot silently ship. Both files remain ignored by Git. The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
+
+For smaller local downloads, build one APK per CPU architecture. Native libraries use Android's supported compressed packaging and are extracted on install. This reduces download size; installed storage is a different measure. No application features or required libraries are excluded.
+
+```powershell
+flutter build apk --debug --split-per-abi --android-project-arg=force-version-code-ignoring-abi=true
+flutter build apk --profile --split-per-abi --android-project-arg=force-version-code-ignoring-abi=true
+```
+
+The profile variant is an optimized local test build that preserves application features and uses the local debug certificate. It is not a distributable release. ARM64 (`app-arm64-v8a-*.apk`) is for compatible 64-bit phones, ARMv7 (`app-armeabi-v7a-*.apk`) is for compatible 32-bit phones, and x86_64 is for corresponding emulators/devices. Choose the architecture reported by Android rather than installing every APK. Keeping the original version code avoids an ABI offset in local testing; retain normal ABI version handling for store multi-APK publishing.
+
+Android's incremental APK packager can leave unused space after repeated builds. If the APK grows while its ZIP contents remain the same size, recreate the generated APK outputs before building. A full `flutter clean` followed by `flutter pub get` also recreates those outputs. Native-library compression and ABI splits still apply.
+
+Kiko's artwork and the generation prompt for the offline pose are recorded in `assets/mascot/README.md`. The native Flutter motion uses the approved NetShift Riff 32/40 samples and Riff 23 particle tracks, with one shared applause/flight atlas and no additional animation package.

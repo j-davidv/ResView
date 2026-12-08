@@ -63,8 +63,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       final visible = all.where((item) {
         return switch (_filter) {
           _HistoryFilter.all => true,
-          _HistoryFilter.announcements =>
-            item.kind == HistoryKind.announcement,
+          _HistoryFilter.announcements => item.kind == HistoryKind.announcement,
           _HistoryFilter.results => item.kind == HistoryKind.result,
         };
       }).toList();
@@ -97,21 +96,28 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final filter in _HistoryFilter.values)
-                ChoiceChip(
-                  label: Text(switch (filter) {
-                    _HistoryFilter.all => 'All',
-                    _HistoryFilter.announcements => 'Announcements',
-                    _HistoryFilter.results => 'Results',
-                  }),
-                  selected: _filter == filter,
-                  onSelected: (_) => setState(() => _filter = filter),
-                ),
-            ],
+          Center(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  for (final filter in _HistoryFilter.values)
+                    ChoiceChip(
+                      padding: EdgeInsets.zero,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      label: Text(switch (filter) {
+                        _HistoryFilter.all => 'All',
+                        _HistoryFilter.announcements => 'Announcements',
+                        _HistoryFilter.results => 'Results',
+                      }),
+                      selected: _filter == filter,
+                      onSelected: (_) => setState(() => _filter = filter),
+                    ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 16),
           if (widget.library.loading && all.isEmpty)
@@ -165,11 +171,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final now = DateTime.now();
     final todayStart = DateTime(now.year, now.month, now.day);
     final yesterdayStart = DateTime(now.year, now.month, now.day - 1);
-    final weekStart = DateTime(
-      now.year,
-      now.month,
-      now.day - now.weekday + 1,
-    );
+    final weekStart = DateTime(now.year, now.month, now.day - now.weekday + 1);
 
     final today = <HistoryEntry>[];
     final yesterday = <HistoryEntry>[];
@@ -226,9 +228,8 @@ class _HistoryCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   item.kindLabel,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: Theme.of(context).colorScheme.primary),
                 ),
               ),
               IconButton(
@@ -255,8 +256,7 @@ class _HistoryCard extends StatelessWidget {
           Text(item.title, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           Metadata(item.examName),
-          if (item.sittingLabel case final sitting?)
-            Metadata(sitting),
+          if (item.sittingLabel case final sitting?) Metadata(sitting),
           if (item.publishedAtUtc case final published?)
             Metadata(
               'Published ${dateLabel(published.toUtc().add(const Duration(hours: 8)))}',
