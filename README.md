@@ -10,6 +10,7 @@ ResView helps Philippine board exam takers follow official Professional Regulati
 
 - [Problem](#problem)
 - [Objectives](#objectives)
+- [Sustainable Development Goals](#sustainable-development-goals)
 - [Target users](#target-users)
 - [Features](#features)
 - [How it works](#how-it-works)
@@ -32,6 +33,10 @@ ResView brings those sources together by exam selection. It shows publication st
 - Show the latest verified PRC updates and their original sources.
 - Keep bookmarks, viewing history, exam selection, and saved alerts on the device.
 - Label expected release dates as targets, not confirmation that results are out.
+
+## Sustainable Development Goals
+
+ResView relates to SDG 4: Quality Education by helping candidates access official exam schedules, results, and updates as they complete a professional qualification. It also has an indirect connection to SDG 8: Decent Work and Economic Growth, since licensure can be a step toward entering regulated professions. ResView provides information; it does not deliver training or guarantee employment. [SDG 4](https://sdgs.un.org/goals/goal4) · [SDG 8](https://sdgs.un.org/goals/goal8)
 
 ## Target users
 
